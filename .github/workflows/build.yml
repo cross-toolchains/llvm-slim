@@ -142,7 +142,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/install" \
             -DLLVM_ENABLE_PROJECTS="clang;lld" \
-            -DLLVM_TARGETS_TO_BUILD="X86;AArch64;ARM;RISCV;WebAssembly" \
+            -DLLVM_TARGETS_TO_BUILD="X86;AArch64;ARM;RISCV;WebAssembly;LoongArch;PowerPC;SystemZ;Mips;Sparc;BPF" \
             -DLLVM_TOOL_LLVM_DRIVER_BUILD="${{ matrix.driver }}" \
             -DLLVM_DISTRIBUTION_COMPONENTS="$COMPONENTS" \
             -DLLVM_INCLUDE_TESTS=OFF \
@@ -185,7 +185,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             "-DCMAKE_INSTALL_PREFIX=$install" `
             "-DLLVM_ENABLE_PROJECTS=clang;lld" `
-            "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;ARM;RISCV;WebAssembly" `
+            "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;ARM;RISCV;WebAssembly;LoongArch;PowerPC;SystemZ;Mips;Sparc;BPF" `
             "-DLLVM_TOOL_LLVM_DRIVER_BUILD=${{ matrix.driver }}" `
             "-DLLVM_DISTRIBUTION_COMPONENTS=$components" `
             -DLLVM_INCLUDE_TESTS=OFF `
@@ -297,11 +297,34 @@ jobs:
       - name: Smoke-test installed clang & lld
         shell: bash
         run: |
-          "$RUNNER_TEMP/install/bin/clang" --version
+          set -euo pipefail
+          CLANG="$RUNNER_TEMP/install/bin/clang"
+          "$CLANG" --version
           "$RUNNER_TEMP/install/bin/clang++" --version
           "$RUNNER_TEMP/install/bin/ld.lld" --version || "$RUNNER_TEMP/install/bin/lld" --version
           "$RUNNER_TEMP/install/bin/llvm-ar" --version
           "$RUNNER_TEMP/install/bin/llvm-strip" --version
+
+          SMOKE_DIR="$RUNNER_TEMP/smoke-test"
+          mkdir -p "$SMOKE_DIR"
+          for triple in \
+            x86_64-unknown-linux-gnu \
+            aarch64-unknown-linux-gnu \
+            armv7-unknown-linux-gnueabihf \
+            riscv64-unknown-linux-gnu \
+            wasm32-unknown-unknown \
+            loongarch64-unknown-linux-gnu \
+            powerpc64le-unknown-linux-gnu \
+            s390x-unknown-linux-gnu \
+            mips64-unknown-linux-gnuabi64 \
+            sparc64-unknown-linux-gnu \
+            bpf
+          do
+            echo "Smoke-testing codegen for target: $triple"
+            printf 'int f(void){return 0;}\n' | "$CLANG" --target="$triple" -c -x c - -o "$SMOKE_DIR/${triple}.o"
+            test -s "$SMOKE_DIR/${triple}.o"
+          done
+          rm -rf "$SMOKE_DIR"
 
       - name: Package archive (tar.xz)
         if: matrix.archive == 'tar.xz'

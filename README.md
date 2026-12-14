@@ -24,7 +24,7 @@ Each `llvm-slim-<version>-<target>` archive contains only the stripped runtime t
 - **Linkers**: `lld`, `ld.lld` (ELF), `ld64.lld` (Mach-O), `lld-link` (PE/COFF), `wasm-ld` (Wasm)
 - **Binutils**: `llvm-ar`, `llvm-ranlib`, `llvm-objcopy`, `llvm-strip`, `llvm-nm`, `llvm-lib`, `llvm-dlltool`, `llvm-rc`
 - **Headers**: `lib/clang/<major>/include` (`clang-resource-headers`)
-- **Targets enabled**: `X86`, `AArch64`, `ARM`, `RISCV`, `WebAssembly`
+- **Targets enabled**: `X86`, `AArch64`, `ARM`, `RISCV`, `WebAssembly`, `LoongArch`, `PowerPC`, `SystemZ`, `Mips`, `Sparc`, `BPF`
 
 ## Supported Hosts
 
