@@ -42,14 +42,14 @@ Each `llvm-slim-<version>-<target>` archive contains only the stripped runtime t
 Recommended via [`xllvm`](https://github.com/cross-toolchains/xcompiler):
 
 ```sh
-xllvm install 23.1.6
+xllvm install 23.1.7
 ```
 
 Or download directly from [Releases](https://github.com/cross-toolchains/llvm-slim/releases).
 
 ## Triggering a Build
 
-Push a tag matching `llvm-<version>` (e.g. `llvm-23.1.6`) or run the **Build llvm-slim** workflow manually via `workflow_dispatch`.
+Push a tag matching `llvm-<version>` (e.g. `llvm-23.1.7`) or run the **Build llvm-slim** workflow manually via `workflow_dispatch`.
 
 ## License
 

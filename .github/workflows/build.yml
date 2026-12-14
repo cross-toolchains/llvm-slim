@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       llvm_version:
-        description: "Upstream LLVM version (e.g. 23.1.6)"
+        description: "Upstream LLVM version (e.g. 23.1.7)"
         required: true
-        default: "23.1.6"
+        default: "23.1.7"
         type: string
       publish_release:
         description: "Create/update GitHub Release llvm-<version> with built archives"
