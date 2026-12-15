@@ -80,7 +80,7 @@ jobs:
     name: Build (${{ matrix.target }})
     needs: resolve-version
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.resolve-version.outputs.matrix) }}
@@ -98,8 +98,23 @@ jobs:
 
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
+        shell: bash
         run: |
-          brew install cmake ninja
+          if ! command -v ninja >/dev/null 2>&1; then
+            if [ "$(uname -m)" = "x86_64" ]; then
+              curl -fsSL "https://github.com/ninja-build/ninja/releases/latest/download/ninja-mac.zip" -o "$RUNNER_TEMP/ninja-mac.zip"
+              unzip -o "$RUNNER_TEMP/ninja-mac.zip" -d /usr/local/bin
+              chmod +x /usr/local/bin/ninja
+              rm -f "$RUNNER_TEMP/ninja-mac.zip"
+            else
+              brew install ninja
+            fi
+          fi
+          if ! command -v cmake >/dev/null 2>&1; then
+            brew install cmake
+          fi
+          cmake --version
+          ninja --version
 
       - name: Setup MSVC environment (Windows)
         if: runner.os == 'Windows'
@@ -177,7 +192,12 @@ jobs:
 
           $extraArgs = @(
             "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"
+            "-DLLVM_PARALLEL_LINK_JOBS=1"
           )
+          if ("${{ matrix.msvc_arch }}" -eq "arm64") {
+            # Work around MSVC 14.52 Hostarm64\arm64 cl.exe ICE (C1001 in Utc p2) on ASTWriterDecl.cpp
+            $extraArgs += "-DCMAKE_CXX_FLAGS_RELEASE=/O1 /Ob1 /DNDEBUG /d2SSAOptimizer-"
+          }
 
           cmake -G Ninja `
             -S "$src" `
@@ -222,6 +242,18 @@ jobs:
           #define WIN32_LEAN_AND_MEAN
           #include <windows.h>
 
+          static int wcs_ieq_n(const wchar_t *a, const wchar_t *b, size_t n) {
+              for (size_t i = 0; i < n; i++) {
+                  wchar_t ca = a[i];
+                  wchar_t cb = b[i];
+                  if (ca >= L'A' && ca <= L'Z') ca = (wchar_t)(ca - L'A' + L'a');
+                  if (cb >= L'A' && cb <= L'Z') cb = (wchar_t)(cb - L'A' + L'a');
+                  if (ca != cb) return 0;
+                  if (ca == L'\0') return 1;
+              }
+              return 1;
+          }
+
           int wmain(void) {
               wchar_t modPath[32768];
               DWORD len = GetModuleFileNameW(NULL, modPath, 32768);
@@ -231,15 +263,58 @@ jobs:
               while (slash > modPath && *slash != L'\\' && *slash != L'/') slash--;
               if (*slash == L'\\' || *slash == L'/') slash++;
 
+          #ifdef PASS_SUBCMD
+              wchar_t subcmd[256];
+              const wchar_t *base = slash;
+              if (wcs_ieq_n(base, L"llvm-", 5)) base += 5;
+              size_t subLen = 0;
+              while (base[subLen] && subLen + 1 < 256) {
+                  subcmd[subLen] = base[subLen];
+                  subLen++;
+              }
+              subcmd[subLen] = L'\0';
+              if (subLen > 4 && wcs_ieq_n(subcmd + subLen - 4, L".exe", 4)) {
+                  subLen -= 4;
+                  subcmd[subLen] = L'\0';
+              }
+          #endif
+
               const wchar_t *target = TARGET_EXE;
               while (*target) *slash++ = *target++;
               *slash = L'\0';
 
               const wchar_t *origCmd = GetCommandLineW();
-              size_t cmdLen = lstrlenW(origCmd) + 1;
-              wchar_t *cmdBuf = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, cmdLen * sizeof(wchar_t));
+              wchar_t *cmdBuf = NULL;
+
+          #ifdef PASS_SUBCMD
+              const wchar_t *rest = origCmd;
+              if (*rest == L'"') {
+                  rest++;
+                  while (*rest && *rest != L'"') rest++;
+                  if (*rest == L'"') rest++;
+              } else {
+                  while (*rest && *rest != L' ' && *rest != L'\t') rest++;
+              }
+              size_t targetLen = (size_t)lstrlenW(modPath);
+              size_t restLen = (size_t)lstrlenW(rest);
+              size_t totalLen = 1 + targetLen + 2 + subLen + restLen + 1;
+              cmdBuf = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, totalLen * sizeof(wchar_t));
+              if (!cmdBuf) return 127;
+              wchar_t *dst = cmdBuf;
+              *dst++ = L'"';
+              CopyMemory(dst, modPath, targetLen * sizeof(wchar_t));
+              dst += targetLen;
+              *dst++ = L'"';
+              *dst++ = L' ';
+              CopyMemory(dst, subcmd, subLen * sizeof(wchar_t));
+              dst += subLen;
+              CopyMemory(dst, rest, (restLen + 1) * sizeof(wchar_t));
+          #else
+              size_t cmdLen = (size_t)lstrlenW(origCmd) + 1;
+              cmdBuf = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, cmdLen * sizeof(wchar_t));
               if (!cmdBuf) return 127;
               CopyMemory(cmdBuf, origCmd, cmdLen * sizeof(wchar_t));
+          #endif
 
               STARTUPINFOW si;
               PROCESS_INFORMATION pi;
@@ -277,7 +352,8 @@ jobs:
             if (-not $canonical) { $canonical = $files | Sort-Object { $_.Name.Length } | Select-Object -First 1 }
 
             $stubWrapperC = Join-Path $stubDir ("stub-" + $canonical.BaseName + ".c")
-            Set-Content -Path $stubWrapperC -Value "#define TARGET_EXE L`"$($canonical.Name)`"`n#include `"trampoline.c`"" -Encoding ascii
+            $passSubcmd = if ($canonical.Name -ieq "llvm.exe") { "#define PASS_SUBCMD 1`n" } else { "" }
+            Set-Content -Path $stubWrapperC -Value "${passSubcmd}#define TARGET_EXE L`"$($canonical.Name)`"`n#include `"trampoline.c`"" -Encoding ascii
             $stubExe = Join-Path $stubDir ("stub-" + $canonical.BaseName + ".exe")
             $stubObj = Join-Path $stubDir ("stub-" + $canonical.BaseName + ".obj")
             & cl.exe /nologo /O1 /Os /MD /W3 "/I$stubDir" "/Fo$stubObj" "$stubWrapperC" /link /OPT:REF /OPT:ICF "/OUT:$stubExe"
