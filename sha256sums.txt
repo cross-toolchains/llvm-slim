@@ -1,0 +1,9 @@
+4e7294f7f4002c57a10de7d9ef1c3d331fed5b5827e5eab5659fdbc4d8f79f7e  llvm-slim-23.1.7-aarch64-apple-darwin.tar.xz
+8aa58f38c500482b304ebeeef12ef50b090627a86f500d0350d6bd718d3a5914  llvm-slim-23.1.7-aarch64-pc-windows-msvc.zip
+82259d62325e128c89b3c83d03a3e3db5da191bfb01c9888240e442291ed7287  llvm-slim-23.1.7-aarch64-unknown-linux-gnu.tar.xz
+bdc6a4983468b19987d2724d9ba6d51f077fe36d488a803c7c8e971b2d0187db  llvm-slim-23.1.7-x86_64-apple-darwin.tar.xz
+048a54721d107aaf34ac7e7905cb316d05b0f68887a9548587364946fb9b1c60  llvm-slim-23.1.7-x86_64-pc-windows-msvc.zip
+746cf6b6c199a7c73718e1aae197e4fc8c0e9125cf534b836a949b5f2abefb7c  llvm-slim-23.1.7-x86_64-unknown-linux-gnu.tar.xz
+22d2bf53a7a412dba9cc0a08023d546f989b7f82b49e9ac898ab0b95b2797128  llvm-slim-23.1.8-aarch64-apple-darwin.tar.xz
+acc7ff9efa08b5d75d77b4dd8804540eb0c99a377e2973c68d757cd8e6996620  llvm-slim-23.1.8-aarch64-unknown-linux-gnu.tar.xz
+fc70c551a68029c5fc22fb7f9e5ca75680958905dce17d24604a2e2f2f6c8536  llvm-slim-23.1.8-x86_64-unknown-linux-gnu.tar.xz
