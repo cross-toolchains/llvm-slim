@@ -452,3 +452,89 @@ jobs:
               --notes "Minimal portable LLVM ${LLVM_VERSION} (\`clang\` + \`lld\` + binutils) built from \`llvmorg-${LLVM_VERSION}\`." || true
           fi
           gh release upload "$RELEASE_TAG" dist/* --clobber
+
+  update-index:
+    name: Update sha256sums index
+    needs: [resolve-version, build]
+    if: always() && needs.resolve-version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate sha256sums.txt from published releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess, tempfile
+
+          def ver_key(filename):
+              m = re.match(r"llvm-slim-(\d+)\.(\d+)\.(\d+)(?:-(.+))?", filename)
+              if not m:
+                  return ((0, 0, 0), filename)
+              return ((int(m.group(1)), int(m.group(2)), int(m.group(3))), filename)
+
+          tags_json = subprocess.check_output(
+              ["gh", "release", "list", "--limit", "200", "--json", "tagName,isDraft"],
+              text=True,
+          )
+          tags = [
+              r["tagName"]
+              for r in json.loads(tags_json)
+              if not r.get("isDraft") and r["tagName"].startswith("llvm-")
+          ]
+
+          entries = {}
+          with tempfile.TemporaryDirectory() as tmp:
+              for tag in tags:
+                  tag_dir = os.path.join(tmp, tag)
+                  os.makedirs(tag_dir, exist_ok=True)
+                  res = subprocess.run(
+                      ["gh", "release", "download", tag, "-p", "*.sha256", "-D", tag_dir],
+                      check=False,
+                  )
+                  if res.returncode != 0:
+                      continue
+                  for name in os.listdir(tag_dir):
+                      if not name.endswith(".sha256"):
+                          continue
+                      with open(os.path.join(tag_dir, name), encoding="utf-8", errors="replace") as f:
+                          for line in f:
+                              parts = line.strip().split()
+                              if len(parts) >= 2:
+                                  sha, fname = parts[0].lower(), parts[1].lstrip("*")
+                                  if re.fullmatch(r"[0-9a-f]{64}", sha):
+                                      entries[fname] = sha
+
+          out_path = os.path.join(os.environ["RUNNER_TEMP"], "sha256sums.txt")
+          lines = [f"{entries[fname]}  {fname}\n" for fname in sorted(entries, key=ver_key)]
+          with open(out_path, "w", encoding="utf-8", newline="\n") as out:
+              out.writelines(lines)
+          print(f"Generated {out_path} with {len(lines)} entries from {len(tags)} releases")
+          PY
+
+      - name: Publish sha256sums.txt to index branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin index >/dev/null 2>&1; then
+            git fetch origin index
+            git checkout -B index origin/index
+          else
+            git checkout --orphan index
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          cp "$RUNNER_TEMP/sha256sums.txt" sha256sums.txt
+          git add sha256sums.txt
+          if git diff --cached --quiet; then
+            echo "sha256sums.txt unchanged; skipping push"
+          else
+            git commit -m "chore(index): update sha256sums.txt"
+            git push origin index
+          fi
